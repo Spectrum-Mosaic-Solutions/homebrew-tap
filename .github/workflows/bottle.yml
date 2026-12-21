@@ -1,0 +1,132 @@
+name: Bottle
+
+# Builds the prebuilt packages (bottles) for a new formula version, puts them on
+# a release here and writes them into the formula. Without one, Homebrew builds
+# on the person's computer, and refuses if its Command Line Tools are outdated.
+on:
+  push:
+    branches: [main]
+    paths: [Formula/fupi.rb]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and never stopped halfway: a release without its formula
+# change, or the reverse, would be left behind.
+concurrency:
+  group: bottle
+  cancel-in-progress: false
+
+env:
+  HOMEBREW_NO_ANALYTICS: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+  TAP: spectrum-mosaic-solutions/tap
+  FORMULA: spectrum-mosaic-solutions/tap/fupi
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      needed: ${{ steps.read.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      # A formula that has its bottles is left alone: replacing a published file
+      # would break its hash for everyone.
+      - id: read
+        run: |
+          version=$(sed -nE 's|^  url ".*/fupi-([0-9]+\.[0-9]+\.[0-9]+)\.tgz"$|\1|p' Formula/fupi.rb)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if grep -q '^  bottle do' Formula/fupi.rb; then echo "needed=false"; else echo "needed=true"; fi >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    strategy:
+      matrix:
+        # Homebrew also uses a bottle on any macOS newer than the one it was built on.
+        os: [macos-15, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - if: runner.os == 'Linux'
+        run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - run: brew update --quiet
+      - run: brew tap "$TAP"
+      - run: git -C "$(brew --repository "$TAP")" fetch --quiet origin "$GITHUB_SHA" && git -C "$(brew --repository "$TAP")" checkout --quiet FETCH_HEAD
+      - run: brew trust --formula "$FORMULA"
+      - run: brew install --build-bottle "$FORMULA"
+      - run: brew test "$FORMULA"
+      - run: brew bottle --json --no-rebuild --root-url "https://github.com/$GITHUB_REPOSITORY/releases/download/fupi-$VERSION" "$FORMULA"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bottle-${{ matrix.os }}
+          path: "*.bottle.*"
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+        with:
+          path: tap
+      - uses: actions/download-artifact@v4
+        with:
+          path: bottles
+          merge-multiple: true
+      - run: brew update --quiet
+      - run: brew tap "$TAP"
+      - run: git -C "$(brew --repository "$TAP")" fetch --quiet origin "$GITHUB_SHA" && git -C "$(brew --repository "$TAP")" checkout --quiet FETCH_HEAD
+      - run: brew trust --formula "$FORMULA"
+      # Merging may turn identical bottles into one for every system, and then
+      # renames the file, so it comes before the upload.
+      - run: brew bottle --merge --write --no-commit ./*.json
+        working-directory: bottles
+      - name: Upload the bottles to a release
+        working-directory: bottles
+        run: |
+          ls -la
+          # Homebrew names the local file with two dashes and downloads it with one.
+          for f in fupi--*.tar.gz; do mv "$f" "${f/--/-}"; done
+          gh release view "fupi-$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "fupi-$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "fupi $VERSION" --notes "Prebuilt Homebrew packages for fupi $VERSION. Install with Homebrew, as the README says."
+          # Safe to replace: this only runs while no formula points at these files.
+          gh release upload "fupi-$VERSION" --repo "$GITHUB_REPOSITORY" --clobber ./*.tar.gz
+      - name: Write the bottles into the formula
+        run: |
+          cp "$(brew --repository "$TAP")/Formula/fupi.rb" tap/Formula/fupi.rb
+          cd tap
+          git diff
+          # Every file the formula names must download and match before anyone is pointed at it.
+          grep -q '^  bottle do' Formula/fupi.rb
+          root=$(sed -nE 's/^    root_url "(.*)"$/\1/p' Formula/fupi.rb)
+          sed -nE 's/^    sha256 .*[ ,]([a-z0-9_]+): +"([0-9a-f]{64})"$/\1 \2/p' Formula/fupi.rb > ../named
+          test -s ../named
+          while read -r tag sha; do
+            curl -fsSL --retry 5 --retry-all-errors "$root/fupi-$VERSION.$tag.bottle.tar.gz" | sha256sum | grep -q "^$sha " || { echo "$tag does not match"; exit 1; }
+          done < ../named
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "fupi $VERSION: add bottles"
+          git push
+
+  # A push made with the workflow's own token starts no other workflow, so the tests are called here.
+  test:
+    needs: [check, publish]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.publish.result == 'success' || needs.check.outputs.needed == 'false') }}
+    uses: ./.github/workflows/test.yml
+    with:
+      bottle: true

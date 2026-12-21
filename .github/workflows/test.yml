@@ -1,11 +1,19 @@
 name: Test
 
-# Installs each formula the way a person would, on clean machines.
+# Installs each formula the way a person would, on clean machines. A formula
+# change on main is tested by bottle.yml instead, once it has its bottles.
 on:
   push:
     branches: [main]
+    paths-ignore: [Formula/**]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      bottle:
+        description: Fail unless the prebuilt package was used
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, macos-15, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -28,10 +36,12 @@ jobs:
         run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
       - run: brew update --quiet
       - run: brew tap spectrum-mosaic-solutions/tap
-      # Test this commit, not whatever main holds by now.
+      # Test this commit on a pull request. On main, its newest commit, which has the bottles.
       - run: git -C "$(brew --repository spectrum-mosaic-solutions/tap)" fetch --quiet origin "$GITHUB_REF" && git -C "$(brew --repository spectrum-mosaic-solutions/tap)" checkout --quiet FETCH_HEAD
       - run: brew trust --formula spectrum-mosaic-solutions/tap/fupi
       - run: brew install spectrum-mosaic-solutions/tap/fupi
+      - if: inputs.bottle
+        run: brew info --json=v2 spectrum-mosaic-solutions/tap/fupi | jq -e '.formulae[0].installed[0].poured_from_bottle'
       - run: fupi --version
       - run: brew test spectrum-mosaic-solutions/tap/fupi
       - run: ls "$(brew --prefix)"/share/zsh/site-functions/_fupi "$(brew --prefix)"/etc/bash_completion.d/fupi "$(brew --prefix)"/share/fish/vendor_completions.d/fupi.fish
