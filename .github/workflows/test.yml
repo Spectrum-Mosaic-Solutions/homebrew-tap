@@ -1,0 +1,37 @@
+name: Test
+
+# Installs each formula the way a person would, on clean machines.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+    steps:
+      # The runner's copy of Homebrew on Linux is not on the path.
+      - if: runner.os == 'Linux'
+        run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - run: brew update --quiet
+      - run: brew tap spectrum-mosaic-solutions/tap
+      # Test this commit, not whatever main holds by now.
+      - run: git -C "$(brew --repository spectrum-mosaic-solutions/tap)" fetch --quiet origin "$GITHUB_REF" && git -C "$(brew --repository spectrum-mosaic-solutions/tap)" checkout --quiet FETCH_HEAD
+      - run: brew trust --formula spectrum-mosaic-solutions/tap/fupi
+      - run: brew install spectrum-mosaic-solutions/tap/fupi
+      - run: fupi --version
+      - run: brew test spectrum-mosaic-solutions/tap/fupi
+      - run: ls "$(brew --prefix)"/share/zsh/site-functions/_fupi "$(brew --prefix)"/etc/bash_completion.d/fupi "$(brew --prefix)"/share/fish/vendor_completions.d/fupi.fish
