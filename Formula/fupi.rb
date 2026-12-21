@@ -2,8 +2,8 @@
 class Fupi < Formula
   desc "Make and manage Fupi short links and QR codes from the terminal"
   homepage "https://fupi.to"
-  url "https://registry.npmjs.org/@spectrummosaic/fupi/-/fupi-1.0.0.tgz"
-  sha256 "762a0f7c1d06c8b5a5e8016663687bfde4933e92b954f0e3d65a1b4619f1305d"
+  url "https://registry.npmjs.org/@spectrummosaic/fupi/-/fupi-1.0.1.tgz"
+  sha256 "105a33ad38a0f6622735cf35807448d43d244702052bc3c3c6acf18811b93f72"
   license "MIT"
 
   depends_on "node"
