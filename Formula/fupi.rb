@@ -2,16 +2,9 @@
 class Fupi < Formula
   desc "Make and manage Fupi short links and QR codes from the terminal"
   homepage "https://fupi.to"
-  url "https://registry.npmjs.org/@spectrummosaic/fupi/-/fupi-1.1.0.tgz"
-  sha256 "2f384677ae69c43a209e3c2751bd6fba25c2aef83b53e9afe866443cb755fe1c"
+  url "https://registry.npmjs.org/@spectrummosaic/fupi/-/fupi-1.2.0.tgz"
+  sha256 "29857e7ec33bd7e933cfd55f9194ab157c832154836c3bf7733a7ae4d7b0651b"
   license "MIT"
-
-  bottle do
-    root_url "https://github.com/Spectrum-Mosaic-Solutions/homebrew-tap/releases/download/fupi-1.1.0"
-    sha256 cellar: :any_skip_relocation, arm64_sequoia: "823656829f9d9362ae2af203bead8836f1b027a26f33ea62a4b0999a05969f37"
-    sha256 cellar: :any_skip_relocation, arm64_linux:   "cdf7a96ab1b4e58e829a421c29b7e31ce4ec21953d747593c4c9aad8beafbe84"
-    sha256 cellar: :any_skip_relocation, x86_64_linux:  "4bb56a4f1b6fa373c00992c3d3a894e3a22e0dc8c135a76f7a35a33107248c32"
-  end
 
   depends_on "node"
 
