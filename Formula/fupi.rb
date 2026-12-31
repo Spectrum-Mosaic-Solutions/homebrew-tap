@@ -6,6 +6,13 @@ class Fupi < Formula
   sha256 "b828c2b8f76c0f62269bc0846771958ef055b925d86b23c5af606da56d6f07f5"
   license "MIT"
 
+  bottle do
+    root_url "https://github.com/Spectrum-Mosaic-Solutions/homebrew-tap/releases/download/fupi-1.3.0"
+    sha256 cellar: :any_skip_relocation, arm64_sequoia: "f3d96c825bffa3eaf4145a12ddc24f151dfbc6bfc40c639eac2c9043416f0ab5"
+    sha256 cellar: :any_skip_relocation, arm64_linux:   "21d5059ac93caa184d5f43e7f4dac7b0982e37101b490d6fc4566cf06347f70a"
+    sha256 cellar: :any_skip_relocation, x86_64_linux:  "3dc76278b5a7fc71abe4271fbf6450f27d8be654ef8f995fc35192508ef41b8d"
+  end
+
   depends_on "node"
 
   def install
